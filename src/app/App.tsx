@@ -80,7 +80,10 @@ const BootstrapGate: React.FC = () => {
   }, [hydrateIdentity, hydratePeersFromDb, hydrateChatsFromDb]);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.bg.primary }]}>
+    <SafeAreaView
+      edges={['top', 'bottom', 'left', 'right']}
+      style={[styles.safeArea, { backgroundColor: colors.bg.primary }]}
+    >
       <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
       {ready ? (
         <RootNavigator />

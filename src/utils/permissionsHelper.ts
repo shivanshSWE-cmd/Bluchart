@@ -17,7 +17,9 @@ const getAndroidSdkVersion = (): number => {
 };
 
 /**
- * Returns core Bluetooth & Location runtime permissions for Android 8.0-11 (API 26-30) and Android 12+ (API 31+).
+ * Returns core Bluetooth permissions required for BLE/RFCOMM scanning & connection:
+ * - Android 12–17 (API 31+): BLUETOOTH_SCAN (neverForLocation), BLUETOOTH_CONNECT, BLUETOOTH_ADVERTISE
+ * - Android 8.0–11 (API 26–30): ACCESS_FINE_LOCATION
  */
 export const getRequiredBluetoothPermissions = (): Permission[] => {
   if (Platform.OS !== 'android') {
@@ -31,8 +33,7 @@ export const getRequiredBluetoothPermissions = (): Permission[] => {
     candidates.push(
       PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN,
       PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT,
-      PermissionsAndroid.PERMISSIONS.BLUETOOTH_ADVERTISE,
-      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
+      PermissionsAndroid.PERMISSIONS.BLUETOOTH_ADVERTISE
     );
   } else {
     candidates.push(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
@@ -42,7 +43,7 @@ export const getRequiredBluetoothPermissions = (): Permission[] => {
 };
 
 /**
- * Computes all Android radio permissions including optional notification and PTT audio permissions.
+ * Computes all Android radio permissions including optional GNSS location, notifications, and PTT audio.
  */
 export const getRequiredAndroidRadioPermissions = (): Permission[] => {
   if (Platform.OS !== 'android') {
@@ -52,6 +53,7 @@ export const getRequiredAndroidRadioPermissions = (): Permission[] => {
   const sdkInt = getAndroidSdkVersion();
   const list: Array<Permission | undefined> = [
     ...getRequiredBluetoothPermissions(),
+    sdkInt >= 31 ? PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION : undefined,
     PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
   ];
 
@@ -63,7 +65,7 @@ export const getRequiredAndroidRadioPermissions = (): Permission[] => {
 };
 
 /**
- * Checks whether required Bluetooth + Location permissions are already granted.
+ * Checks whether required Bluetooth permissions are already granted.
  */
 export const checkBluetoothPermissions = async (): Promise<boolean> => {
   if (Platform.OS !== 'android') {
@@ -85,7 +87,7 @@ export const checkBluetoothPermissions = async (): Promise<boolean> => {
 };
 
 /**
- * Explicitly requests core Bluetooth + Location permissions via PermissionsAndroid.requestMultiple().
+ * Explicitly requests core Bluetooth permissions via PermissionsAndroid.requestMultiple().
  */
 export const requestBluetoothPermissions = async (): Promise<RadioPermissionStatus> => {
   if (Platform.OS !== 'android') {

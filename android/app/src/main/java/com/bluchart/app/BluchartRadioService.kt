@@ -1,6 +1,7 @@
 package com.bluchart.app
 
 import android.Manifest
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -49,10 +50,28 @@ class BluchartRadioService : Service() {
         }
     }
 
+    private fun hasConnectedDevicePermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return true
+        }
+        val btConnect = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.BLUETOOTH_CONNECT
+        ) == PackageManager.PERMISSION_GRANTED
+        val btScan = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.BLUETOOTH_SCAN
+        ) == PackageManager.PERMISSION_GRANTED
+        return btConnect && btScan
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                try {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } catch (_: Exception) {
+                }
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -62,20 +81,14 @@ class BluchartRadioService : Service() {
                 try {
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     manager.notify(NOTIFICATION_ID, buildNotification())
-                } catch (_: SecurityException) {
-                    // Notification permission may not be granted on Android 13+
+                } catch (_: Exception) {
+                    // POST_NOTIFICATIONS may be denied on Android 13-17
                 }
             }
             else -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    val hasBtConnect = ContextCompat.checkSelfPermission(
-                        this,
-                        Manifest.permission.BLUETOOTH_CONNECT
-                    ) == PackageManager.PERMISSION_GRANTED
-                    if (!hasBtConnect) {
-                        stopSelf()
-                        return START_NOT_STICKY
-                    }
+                if (!hasConnectedDevicePermission()) {
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
 
                 peerCount = intent?.getIntExtra(EXTRA_PEER_COUNT, 0) ?: 0
@@ -91,7 +104,12 @@ class BluchartRadioService : Service() {
                     } else {
                         startForeground(NOTIFICATION_ID, notification)
                     }
-                } catch (_: SecurityException) {
+                } catch (e: Exception) {
+                    // Handles SecurityException & ForegroundServiceStartNotAllowedException on Android 12-17 / One UI 9.0
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -103,7 +121,10 @@ class BluchartRadioService : Service() {
     override fun onDestroy() {
         wakeLock?.let {
             if (it.isHeld) {
-                it.release()
+                try {
+                    it.release()
+                } catch (_: Exception) {
+                }
             }
         }
         super.onDestroy()
