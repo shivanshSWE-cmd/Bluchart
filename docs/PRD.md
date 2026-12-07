@@ -1,168 +1,72 @@
-# 📘 Bluchart — Product Requirements Document (PRD)
+# Bluchart — Product Requirements Document (PRD)
+
+- **App Name:** Bluchart
+- **Author:** Shivansh Mishra
+- **Target Platform:** Android 8.0+ (API 26+)
+- **Architecture Mode:** 100% Offline P2P Bluetooth Dual-Radio + Multi-Hop Mesh Relay
 
 ---
 
-## 1. Product Overview
+## 1. Executive Summary
 
-**Product Name:** Bluchart  
-**Tagline:** *Chat without the internet. Connect via Bluetooth.*  
-**Version:** 1.0  
-**Platform:** Android (Primary), iOS (Future)  
-**Category:** Communication / Messaging  
-
-Bluchart is a **peer-to-peer Bluetooth-based chat application** that allows users to send and receive text messages, emojis, and small files without requiring any internet connection or cellular network. It leverages Bluetooth Classic and BLE (Bluetooth Low Energy) to establish direct device-to-device communication.
+Bluchart is an offline-first, peer-to-peer Bluetooth chat and multi-hop mesh relay mobile messenger for Android. It operates with zero reliance on cellular networks, Wi-Fi infrastructure, cloud servers, phone numbers, or email accounts. Devices discover nearby peers via Bluetooth Low Energy (BLE) advertisements, exchange end-to-end encrypted text and telemetry over BLE GATT, dynamically spin up Bluetooth Classic RFCOMM sockets for high-throughput file/voice transfers, and forward encrypted packets across multi-hop mesh relays.
 
 ---
 
-## 2. Problem Statement
+## 2. Target Users
 
-In many real-world scenarios, internet and cellular connectivity is unavailable or unreliable:
-
-- **Remote areas** — hiking, camping, rural zones
-- **Disaster zones** — earthquakes, floods, network outages
-- **Restricted environments** — airplanes, underground facilities, exams
-- **Privacy-conscious users** — no data goes through any server
-- **Events & gatherings** — crowded venues with poor network
-
-There is no mainstream, user-friendly app that provides a **beautiful, modern chat experience** purely over Bluetooth.
+1. **Outdoor & Expedition Teams:** Hikers, mountaineers, campers, and maritime crews outside cellular coverage.
+2. **Emergency Responders & Civilians in Blackouts:** Disaster-resilient local communications and offline SOS broadcasting.
+3. **Privacy-Critical Users:** Zero metadata leakage, zero cloud accounts, local hardware-backed X25519 keys, and visual MITM verification.
+4. **Campus, Conference & Transit Groups:** High-density proximity group chat and local document sharing.
 
 ---
 
-## 3. Target Users
+## 3. Core Product Features
 
-| User Segment | Description |
-|---|---|
-| 🏕️ **Outdoor Enthusiasts** | Hikers, campers, trekkers who need communication in remote areas |
-| 🎓 **Students** | Quick file/note sharing in classrooms without internet |
-| 🛡️ **Privacy-Focused Users** | People who want zero-server, zero-internet communication |
-| 🏢 **Event Attendees** | Conference & event participants for quick peer chats |
-| 🌍 **Users in Low-Connectivity Areas** | Rural or disaster-hit regions with no network |
-| 👨‍💻 **Developers / Tech Enthusiasts** | Users interested in P2P and Bluetooth tech |
+### 3.1 Dual-Radio Hybrid Routing
+- **BLE Discovery & Low-Latency Layer (`react-native-ble-plx`):**
+  - Custom 128-bit Service UUID `0000BC01-0000-1000-8000-00805F9B34FB`
+  - Compact manufacturer payload: `protocolVersion (1B)`, `nodeIdHash (6B)`, `flags (1B: online/SOS/meshEnabled)`, `displayNamePrefix (8B)`
+  - GATT characteristics (`RX_CHAR`, `TX_CHAR`, `ACK_CHAR`) with negotiated MTU up to 512 bytes for text, emojis, read receipts, and X25519 key handshakes.
+- **Bluetooth Classic High-Throughput Layer (`react-native-bluetooth-classic`):**
+  - On-demand RFCOMM socket spin-up for files up to 5 MB, batch images, and PTT voice notes.
+  - Automatic RFCOMM teardown after transfer completion to conserve battery.
 
----
+### 3.2 Multi-Hop Mesh Relay (Store-and-Forward)
+- Compact envelope (`MeshPacket`) with `packetId` (UUIDv4), `ttl` (default 3, configurable 1–5), `hopCount`, `iv`, `ciphertext`, and `authTag`.
+- SQLite `seen_packets` deduplication table and `mesh_relay_queue` outbox with 24-hour automatic expiry purge.
 
-## 4. Core Features
+### 3.3 End-to-End Encryption & Safety Verification
+- Persistent **X25519** identity keypair stored in Android Keystore / `expo-secure-store`.
+- `nodeId` derived from first 16 hex chars of `SHA-256(publicKey)`.
+- **ECDH + HKDF-SHA256** 32-byte symmetric session keys.
+- **AES-256-GCM** per-packet encryption with unique 96-bit IV and strict auth tag verification.
+- **6-digit numeric Safety Code + 4-emoji visual fingerprint** from `SHA-256(sort([localPubKey, peerPubKey]))`.
 
-### 4.1 Bluetooth Discovery & Pairing
-- Scan for nearby Bluetooth devices
-- Show available Bluchart users with their profile name & avatar
-- One-tap pairing with auto-accept option
-- Support for both **Bluetooth Classic** and **BLE**
+### 3.4 Chunked File Transfer with LZ4 & Resume
+- Supports images, PDFs, and documents up to **5 MB**.
+- LZ4 compression prior to AES-256-GCM encryption.
+- **4,096-byte (4 KB) chunks** tagged with `transferId`, `chunkIndex`, `totalChunks`, and `CRC32` checksum.
+- SQLite `file_transfers` bitmap (`received_mask`) enables seamless resume from the exact missing chunk after disconnect/re-entry into range.
 
-### 4.2 Real-Time Chat
-- One-on-one text messaging over Bluetooth
-- Message status indicators: Sent ✓, Delivered ✓✓
-- Timestamps on every message
-- Typing indicator
-- Emoji support (system emoji picker)
+### 3.5 Push-to-Talk (PTT) Walkie-Talkie Voice Notes
+- Hold-to-record 5–15s low-bitrate (16 kbps) Opus/AAC voice notes (~20 KB per 10s) for sub-2s radio transfer.
+- Interactive waveform playback inside chat bubbles.
 
-### 4.3 Group Chat (Phase 2+)
-- Create a group with nearby connected users
-- Broadcast messages to all group members
-- Group naming and member management
+### 3.6 Offline Emergency SOS Beacon & Group Channels
+- Non-connectable BLE broadcast SOS mode carrying emergency status, battery %, last cached GNSS coordinates (no internet), and SOS text.
+- Proximity group rooms (`#general-nearby` and password-derived symmetric group key rooms).
 
-### 4.4 File Sharing (Phase 2+)
-- Send small files (images, documents) up to **5 MB**
-- Progress bar for file transfer
-- File preview before sending
-
-### 4.5 User Profile
-- Set display name
-- Choose or upload a profile avatar
-- Status message (e.g., "Available", "Busy")
-- Profile stored locally on-device
-
-### 4.6 Chat History
-- Messages stored locally in **SQLite** database
-- Search through past conversations
-- Clear chat / Delete individual messages
-- Export chat as `.txt` file
-
-### 4.7 Notifications
-- In-app notification for new messages
-- Sound & vibration alerts
-- Notification badge on app icon
-
-### 4.8 Settings
-- Toggle Bluetooth discoverability
-- Dark / Light theme switch
-- Notification preferences
-- Language selection (English default)
-- About & Help section
+### 3.7 Persistent Android Foreground Service & Auto-Reconnect
+- `BluchartRadioService` foreground service (`FOREGROUND_SERVICE_CONNECTED_DEVICE`) with persistent low-priority status notification (`"Bluchart Radio Active · X peers nearby"`).
+- Automatic SQLite outbox flushing when a target peer enters BLE range.
 
 ---
 
-## 5. Non-Functional Requirements
+## 4. Non-Functional Requirements
 
-| Requirement | Details |
-|---|---|
-| **Performance** | Messages should send/receive in < 500ms over Bluetooth |
-| **Range** | Effective within standard Bluetooth range (~10–30 meters) |
-| **Battery** | Optimized BLE usage to minimize battery drain |
-| **Storage** | Chat history should not exceed 50 MB locally |
-| **Security** | All messages encrypted using AES-256 before transmission |
-| **Offline** | App must work 100% offline — zero internet dependency |
-| **Compatibility** | Android 8.0 (API 26) and above |
-
----
-
-## 6. User Stories
-
-| # | As a... | I want to... | So that... |
-|---|---|---|---|
-| US-01 | User | Scan for nearby Bluetooth devices | I can find people to chat with |
-| US-02 | User | Send a text message via Bluetooth | I can communicate without internet |
-| US-03 | User | See message delivery status | I know my message was received |
-| US-04 | User | Set my display name and avatar | Others can recognize me |
-| US-05 | User | Search my chat history | I can find old messages quickly |
-| US-06 | User | Switch between dark and light theme | I can use the app comfortably |
-| US-07 | User | Send files to a connected user | I can share images/docs offline |
-| US-08 | User | Create a group chat | I can message multiple people at once |
-| US-09 | User | Receive notifications for new messages | I don't miss any messages |
-| US-10 | User | Export my chat history | I can save conversations externally |
-
----
-
-## 7. Success Metrics
-
-| Metric | Target |
-|---|---|
-| Successful Bluetooth connection rate | ≥ 95% |
-| Message delivery latency | < 500ms |
-| App crash rate | < 0.5% |
-| User retention (7-day) | ≥ 40% |
-| Average session duration | ≥ 5 minutes |
-| User satisfaction (in-app rating) | ≥ 4.2 / 5 |
-
----
-
-## 8. Assumptions & Constraints
-
-### Assumptions
-- Users have Bluetooth-enabled devices (Android 8.0+)
-- Users grant Bluetooth and location permissions (required for BLE scanning)
-- Both users have Bluchart installed
-
-### Constraints
-- Bluetooth range limited to ~10–30 meters
-- File transfer limited to 5 MB per file
-- No internet-based features (no cloud sync, no accounts)
-- No message relay — only direct device-to-device
-
----
-
-## 9. Future Scope (v2.0+)
-
-- 🍎 **iOS Support** via cross-platform framework
-- 🔗 **Mesh Networking** — relay messages through intermediate devices
-- 🎙️ **Voice Messages** over Bluetooth
-- 📍 **Location Sharing** via Bluetooth
-- 🌐 **Hybrid Mode** — Bluetooth + WiFi Direct for extended range
-- 🔐 **End-to-End Encryption** with key exchange handshake
-- 📊 **Analytics Dashboard** for connection stats
-
----
-
-> **Document Version:** 1.0  
-> **Last Updated:** August 6, 2026  
-> **Author:** Bluchart Team
+- **Zero Internet Policy:** Zero HTTP calls, zero analytics SDKs, zero cloud dependencies.
+- **Database Integrity:** SQLite with `PRAGMA journal_mode = WAL;` and indexed queries.
+- **Sunlight & Night Legibility:** Tactical AMOLED Dark-First palette (`#000000` canvas, `#00E676` primary accent, `#38BDF8` secondary accent) plus Light mode option.
+- **15-Second Onboarding:** Display name + geometric avatar + single unified Android permission card.
