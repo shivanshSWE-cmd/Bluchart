@@ -46,7 +46,7 @@ export const PTTButton: React.FC<PTTButtonProps> = ({
         <Text
           style={[
             typography.monoBold,
-            { color: isRecording ? '#000000' : colors.accent.primary },
+            { color: isRecording ? '#FFFFFF' : colors.accent.primary },
           ]}
         >
           PTT

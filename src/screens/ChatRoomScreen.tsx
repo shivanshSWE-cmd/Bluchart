@@ -317,7 +317,7 @@ export const ChatRoomScreen: React.FC = () => {
             onPress={handleSendText}
             style={[styles.sendBtn, { backgroundColor: colors.accent.primary }]}
           >
-            <Text style={[typography.monoBold, { color: '#000000' }]}>SEND</Text>
+            <Text style={[typography.monoBold, { color: '#FFFFFF' }]}>SEND</Text>
           </Pressable>
         ) : (
           <PTTButton

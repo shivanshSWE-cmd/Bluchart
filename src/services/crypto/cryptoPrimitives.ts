@@ -4,6 +4,11 @@ import { gcm } from '@noble/ciphers/aes.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 
+// Ensure Buffer is globally available for any native crypto polyfill bindings
+if (typeof (globalThis as { Buffer?: typeof Buffer }).Buffer === 'undefined') {
+  (globalThis as { Buffer?: typeof Buffer }).Buffer = Buffer;
+}
+
 export interface QuickCryptoBinding {
   randomBytes?: (size: number) => Uint8Array;
   createHash?: (alg: string) => {
@@ -38,10 +43,12 @@ const getQuickCrypto = (): QuickCryptoBinding | null => {
     return cachedQuickCrypto;
   }
   try {
-    // Only bind JSI QuickCrypto when running inside React Native native runtime
     if (typeof navigator !== 'undefined' && navigator.product === 'ReactNative') {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const mod = require('react-native-quick-crypto') as { default?: QuickCryptoBinding } & QuickCryptoBinding;
+      const mod = require('react-native-quick-crypto') as {
+        default?: QuickCryptoBinding;
+        install?: () => void;
+      } & QuickCryptoBinding;
       const binding = mod.default ?? mod;
       if (binding && typeof binding.createCipheriv === 'function') {
         cachedQuickCrypto = binding;
@@ -61,7 +68,11 @@ const getQuickCrypto = (): QuickCryptoBinding | null => {
 export const getRandomBytes = (length: number): Uint8Array => {
   const qc = getQuickCrypto();
   if (qc?.randomBytes) {
-    return Uint8Array.from(qc.randomBytes(length));
+    try {
+      return Uint8Array.from(qc.randomBytes(length));
+    } catch {
+      // Fall back to WebCrypto / react-native-get-random-values
+    }
   }
   const buf = new Uint8Array(length);
   if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
@@ -104,7 +115,11 @@ export const deriveX25519SharedSecret = (
 export const sha256Bytes = (data: Uint8Array): Uint8Array => {
   const qc = getQuickCrypto();
   if (qc?.createHash) {
-    return Uint8Array.from(qc.createHash('sha256').update(data).digest());
+    try {
+      return Uint8Array.from(qc.createHash('sha256').update(data).digest());
+    } catch {
+      // Fall back to @noble/hashes
+    }
   }
   return Uint8Array.from(sha256(data));
 };
@@ -153,15 +168,19 @@ export const aes256GcmEncrypt = (
 
   const qc = getQuickCrypto();
   if (qc?.createCipheriv) {
-    const cipher = qc.createCipheriv('aes-256-gcm', key, iv);
-    if (aad && cipher.setAAD) {
-      cipher.setAAD(aad);
+    try {
+      const cipher = qc.createCipheriv('aes-256-gcm', key, iv);
+      if (aad && cipher.setAAD) {
+        cipher.setAAD(aad);
+      }
+      const c1 = cipher.update(plaintext);
+      const c2 = cipher.final();
+      const ciphertext = Uint8Array.from(Buffer.concat([Buffer.from(c1), Buffer.from(c2)]));
+      const authTag = Uint8Array.from(cipher.getAuthTag());
+      return { iv, ciphertext, authTag };
+    } catch {
+      // Fall back cleanly to @noble/ciphers
     }
-    const c1 = cipher.update(plaintext);
-    const c2 = cipher.final();
-    const ciphertext = Uint8Array.from(Buffer.concat([Buffer.from(c1), Buffer.from(c2)]));
-    const authTag = Uint8Array.from(cipher.getAuthTag());
-    return { iv, ciphertext, authTag };
   }
 
   const sealed = gcm(key, iv, aad).encrypt(plaintext);
@@ -195,14 +214,18 @@ export const aes256GcmDecrypt = (
 
   const qc = getQuickCrypto();
   if (qc?.createDecipheriv) {
-    const decipher = qc.createDecipheriv('aes-256-gcm', key, iv);
-    if (aad && decipher.setAAD) {
-      decipher.setAAD(aad);
+    try {
+      const decipher = qc.createDecipheriv('aes-256-gcm', key, iv);
+      if (aad && decipher.setAAD) {
+        decipher.setAAD(aad);
+      }
+      decipher.setAuthTag(authTag);
+      const p1 = decipher.update(ciphertext);
+      const p2 = decipher.final();
+      return Uint8Array.from(Buffer.concat([Buffer.from(p1), Buffer.from(p2)]));
+    } catch {
+      // Re-verify using @noble/ciphers so authentic failures still throw
     }
-    decipher.setAuthTag(authTag);
-    const p1 = decipher.update(ciphertext);
-    const p2 = decipher.final();
-    return Uint8Array.from(Buffer.concat([Buffer.from(p1), Buffer.from(p2)]));
   }
 
   const combined = new Uint8Array(ciphertext.length + authTag.length);

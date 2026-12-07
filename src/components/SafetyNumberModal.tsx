@@ -100,7 +100,7 @@ export const SafetyNumberModal: React.FC<SafetyNumberModalProps> = ({
               <Text
                 style={[
                   typography.title,
-                  { color: peer.isVerified ? colors.accent.primary : '#000000' },
+                  { color: peer.isVerified ? colors.accent.primary : '#FFFFFF' },
                 ]}
               >
                 {peer.isVerified ? 'Verified ✓ (Tap to Unverify)' : 'Mark Peer Verified'}

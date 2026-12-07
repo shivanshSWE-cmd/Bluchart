@@ -6,11 +6,16 @@
     "orientation": "portrait",
     "icon": "./src/assets/icon.png",
     "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./src/assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#070B14"
+    },
     "android": {
       "package": "com.bluchart.app",
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/adaptive-icon.png",
-        "backgroundColor": "#000000"
+        "backgroundColor": "#2979FF"
       },
       "permissions": [
         "android.permission.BLUETOOTH",

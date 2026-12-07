@@ -56,7 +56,11 @@ class BleManagerServiceImpl {
       const blePlx = require('react-native-ble-plx') as { BleManager: new () => BleManager };
       this.manager = new blePlx.BleManager();
       this.stateSub = this.manager.onStateChange((state) => {
-        this.callbacks.onRadioStateChanged?.(state === 'PoweredOn');
+        const poweredOn = state === 'PoweredOn';
+        this.callbacks.onRadioStateChanged?.(poweredOn);
+        if (poweredOn && this.activeScan) {
+          this.beginNativeScan(this.manager!);
+        }
       }, true);
       return this.manager;
     } catch (error) {
@@ -91,16 +95,30 @@ class BleManagerServiceImpl {
 
   async startScanning(): Promise<void> {
     const mgr = this.ensureManager();
-    if (!mgr) {
-      this.activeScan = true;
-      return;
-    }
-    if (this.activeScan) {
-      return;
-    }
-
     this.activeScan = true;
-    mgr.startDeviceScan(
+    if (!mgr) {
+      return;
+    }
+    try {
+      const state = await mgr.state();
+      if (state === 'PoweredOn') {
+        this.beginNativeScan(mgr);
+      } else {
+        Logger.info('BleManagerService', `BLE radio state is ${state}; scan armed for PoweredOn`);
+      }
+    } catch (err) {
+      Logger.warn('BleManagerService', 'Unable to query BLE state for scanning', err);
+    }
+  }
+
+  private beginNativeScan(mgr: BleManager): void {
+    try {
+      mgr.stopDeviceScan();
+    } catch {
+      // Ignore if not currently scanning
+    }
+    try {
+      mgr.startDeviceScan(
       [BLUCHART_SERVICE_UUID],
       { allowDuplicates: true },
       (error, device) => {
@@ -140,15 +158,18 @@ class BleManagerServiceImpl {
         const nodeId = beacon.nodeIdHash.padEnd(16, '0').slice(0, 16);
         this.nodeToBleId.set(nodeId, device.id);
 
-        this.callbacks.onPeerDiscovered?.({
-          bleDeviceId: device.id,
-          nodeId,
-          rssi,
-          beacon,
-          discoveredAt: Date.now(),
-        });
-      }
-    );
+          this.callbacks.onPeerDiscovered?.({
+            bleDeviceId: device.id,
+            nodeId,
+            rssi,
+            beacon,
+            discoveredAt: Date.now(),
+          });
+        }
+      );
+    } catch (scanErr) {
+      Logger.warn('BleManagerService', 'startDeviceScan failed', scanErr);
+    }
   }
 
   stopScanning(): void {

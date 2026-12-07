@@ -5,6 +5,9 @@ on:
     branches: [main, master]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -54,18 +57,27 @@ jobs:
           sed -i 's/\r$//' android/gradlew
           chmod +x android/gradlew
 
-      - name: Build Debug & Release APKs
+      - name: Build Single Self-Contained Release APK
         working-directory: android
-        run: ./gradlew assembleDebug assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Upload Debug APK artifact
+      - name: Stage Bluchart.apk
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/release/app-release.apk dist-apk/Bluchart.apk
+
+      - name: Upload Bluchart APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Bluchart-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Bluchart-apk
+          path: dist-apk/Bluchart.apk
 
-      - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Bluchart-release-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
+      - name: Publish Single APK to GitHub Release v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete v1.0.0 --repo "${{ github.repository }}" --yes || true
+          gh release create v1.0.0 dist-apk/Bluchart.apk \
+            --repo "${{ github.repository }}" \
+            --title "Bluchart v1.0.0 (Android APK)" \
+            --notes "Bluchart Offline P2P Bluetooth Mesh Messenger (Android 8.0+ / API 26+). Single self-contained release APK."

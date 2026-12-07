@@ -150,7 +150,7 @@ export const ProfileSettingsScreen: React.FC = () => {
           onPress={() => void handleSaveProfile()}
           style={[styles.primaryBtn, { backgroundColor: colors.accent.primary }]}
         >
-          <Text style={[typography.title, { color: '#000000' }]}>
+          <Text style={[typography.title, { color: '#FFFFFF' }]}>
             {savedNotice ? 'Profile Saved ✓' : 'Update Broadcast Identity'}
           </Text>
         </Pressable>

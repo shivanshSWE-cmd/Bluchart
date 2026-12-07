@@ -2,6 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { BluchartLogo } from '@/components/BluchartLogo';
 import { PeerSheet } from '@/components/PeerSheet';
 import { SonarRadar } from '@/components/SonarRadar';
 import { useAutoReconnect } from '@/hooks/useAutoReconnect';
@@ -60,11 +61,14 @@ export const RadarHomeScreen: React.FC = () => {
   return (
     <View style={[styles.container, { backgroundColor: colors.bg.primary }]}>
       <View style={[styles.topBar, { borderBottomColor: colors.border.subtle }]}>
-        <View>
-          <Text style={[typography.h2, { color: colors.text.primary }]}>Bluchart Sonar</Text>
-          <Text style={[typography.mono, { color: colors.text.secondary }]}>
-            NODE #{identity?.nodeId.slice(0, 8) ?? 'INIT'} · BLE + RFCOMM
-          </Text>
+        <View style={styles.brandRow}>
+          <BluchartLogo size={36} />
+          <View>
+            <Text style={[typography.h2, { color: colors.text.primary }]}>Bluchart</Text>
+            <Text style={[typography.mono, { color: colors.text.secondary }]}>
+              NODE #{identity?.nodeId.slice(0, 8) ?? 'INIT'} · BLE + RFCOMM
+            </Text>
+          </View>
         </View>
 
         <Pressable
@@ -131,6 +135,11 @@ const styles = StyleSheet.create({
     paddingTop: 14,
     paddingBottom: 10,
     borderBottomWidth: 1,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   radioPill: {
     flexDirection: 'row',

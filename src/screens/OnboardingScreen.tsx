@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { BluchartLogo } from '@/components/BluchartLogo';
 import { DualRadioRouter } from '@/services/bluetooth/DualRadioRouter';
 import { KeychainIdentityService } from '@/services/crypto/KeychainIdentityService';
 import { useSettingsStore } from '@/stores/useSettingsStore';
@@ -88,10 +89,8 @@ export const OnboardingScreen: React.FC = () => {
     >
       <ScrollView contentContainerStyle={styles.scrollContent}>
         <View style={styles.headerBlock}>
-          <Text style={[typography.monoBold, { color: colors.accent.primary }]}>
-            BLUCHART // OFFLINE P2P MESH
-          </Text>
-          <Text style={[typography.h1, { color: colors.text.primary, marginTop: 8 }]}>
+          <BluchartLogo size={52} showWordmark />
+          <Text style={[typography.h1, { color: colors.text.primary, marginTop: 14 }]}>
             {step === 1 ? 'Create Local Node Identity' : 'Activate Bluetooth Mesh Radio'}
           </Text>
           <Text style={[typography.body, { color: colors.text.secondary, marginTop: 6 }]}>
@@ -202,7 +201,7 @@ export const OnboardingScreen: React.FC = () => {
               onPress={handleGenerateIdentity}
               style={[styles.ctaButton, { backgroundColor: colors.accent.primary }]}
             >
-              <Text style={[typography.title, { color: '#000000' }]}>
+              <Text style={[typography.title, { color: '#FFFFFF' }]}>
                 {busy ? 'Generating X25519 Keypair...' : 'Generate Keypair & Continue'}
               </Text>
             </Pressable>
@@ -256,7 +255,7 @@ export const OnboardingScreen: React.FC = () => {
               onPress={handleActivateRadio}
               style={[styles.ctaButton, { backgroundColor: colors.accent.primary }]}
             >
-              <Text style={[typography.title, { color: '#000000' }]}>
+              <Text style={[typography.title, { color: '#FFFFFF' }]}>
                 {busy ? 'Activating Radio...' : 'Activate Radio'}
               </Text>
             </Pressable>

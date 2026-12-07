@@ -20,6 +20,7 @@ import type {
 import type { Peer } from '@/types/peer.types';
 import { Logger } from '@/utils/logger';
 import { BROADCAST_ALL, generateUuidV4 } from '@/utils/packetCodec';
+import { checkRadioPermissions } from '@/utils/permissionsHelper';
 import { rssiToDistance, rssiToProximityRing } from '@/utils/rssiToDistance';
 import { BleManagerService, type DiscoveredBlePeer } from './BleManagerService';
 import { ClassicRfcommService } from './ClassicRfcommService';
@@ -111,8 +112,13 @@ class DualRadioRouterImpl {
         meshEnabled: true,
       });
     }
-    await BleManagerService.startScanning();
-    await AndroidForegroundRadioService.start(this.knownPeers.size, sosActive);
+    const perms = await checkRadioPermissions();
+    if (perms.granted) {
+      await BleManagerService.startScanning();
+      await AndroidForegroundRadioService.start(this.knownPeers.size, sosActive);
+    } else {
+      Logger.warn('DualRadioRouter', 'Bluetooth/Location permissions pending; radio standby mode');
+    }
   }
 
   async stopRadioStack(): Promise<void> {

@@ -211,7 +211,7 @@ export const PeerSheet: React.FC<PeerSheetProps> = ({
                 </View>
                 {unread > 0 && (
                   <View style={[styles.unreadBadge, { backgroundColor: colors.accent.primary }]}>
-                    <Text style={[typography.monoBold, { color: '#000000' }]}>{unread}</Text>
+                    <Text style={[typography.monoBold, { color: '#FFFFFF' }]}>{unread}</Text>
                   </View>
                 )}
               </View>

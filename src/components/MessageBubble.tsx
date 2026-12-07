@@ -64,7 +64,7 @@ export const MessageBubble: React.FC<MessageBubbleProps> = ({
         {message.content_type === 'VOICE' ? (
           <Pressable onPress={handlePlayVoice} style={styles.voiceBox}>
             <View style={[styles.playBtn, { backgroundColor: colors.accent.primary }]}>
-              <Text style={[typography.monoBold, { color: '#000000' }]}>
+              <Text style={[typography.monoBold, { color: '#FFFFFF' }]}>
                 {isPlaying ? '■' : '▶'}
               </Text>
             </View>

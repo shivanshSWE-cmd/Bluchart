@@ -1,5 +1,6 @@
 package com.bluchart.app
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,11 +8,13 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 class BluchartRadioService : Service() {
 
@@ -32,13 +35,17 @@ class BluchartRadioService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
-        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
-        wakeLock = powerManager.newWakeLock(
-            PowerManager.PARTIAL_WAKE_LOCK,
-            "Bluchart::RadioWakeLock"
-        ).apply {
-            setReferenceCounted(false)
-            acquire(10 * 60 * 1000L)
+        try {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "Bluchart::RadioWakeLock"
+            ).apply {
+                setReferenceCounted(false)
+                acquire(10 * 60 * 1000L)
+            }
+        } catch (_: Exception) {
+            wakeLock = null
         }
     }
 
@@ -52,21 +59,41 @@ class BluchartRadioService : Service() {
             ACTION_UPDATE_PEERS -> {
                 peerCount = intent.getIntExtra(EXTRA_PEER_COUNT, peerCount)
                 sosActive = intent.getBooleanExtra(EXTRA_SOS_ACTIVE, sosActive)
-                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.notify(NOTIFICATION_ID, buildNotification())
+                try {
+                    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    manager.notify(NOTIFICATION_ID, buildNotification())
+                } catch (_: SecurityException) {
+                    // Notification permission may not be granted on Android 13+
+                }
             }
             else -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val hasBtConnect = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.BLUETOOTH_CONNECT
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!hasBtConnect) {
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                }
+
                 peerCount = intent?.getIntExtra(EXTRA_PEER_COUNT, 0) ?: 0
                 sosActive = intent?.getBooleanExtra(EXTRA_SOS_ACTIVE, false) ?: false
                 val notification = buildNotification()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                } catch (_: SecurityException) {
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
             }
         }

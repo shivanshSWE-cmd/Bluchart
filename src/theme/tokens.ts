@@ -9,6 +9,7 @@ export interface BluchartColors {
   accent: {
     primary: string;
     secondary: string;
+    indigo: string;
   };
   status: {
     warning: string;
@@ -26,17 +27,18 @@ export interface BluchartColors {
 
 export const DARK_COLORS: BluchartColors = {
   bg: {
-    primary: '#000000',
-    elevated: '#0D1117',
-    surface: '#161B22',
+    primary: '#070B14',
+    elevated: '#0F172A',
+    surface: '#1E293B',
   },
   accent: {
-    primary: '#00E676',
-    secondary: '#38BDF8',
+    primary: '#2979FF',
+    secondary: '#00D2FF',
+    indigo: '#6366F1',
   },
   status: {
-    warning: '#F59E0B',
-    danger: '#EF4444',
+    warning: '#FECA57',
+    danger: '#FF4757',
   },
   text: {
     primary: '#F8FAFC',
@@ -44,31 +46,32 @@ export const DARK_COLORS: BluchartColors = {
     muted: '#64748B',
   },
   border: {
-    subtle: 'rgba(255,255,255,0.08)',
+    subtle: 'rgba(148,163,184,0.16)',
   },
 };
 
 export const LIGHT_COLORS: BluchartColors = {
   bg: {
-    primary: '#F4F6FC',
+    primary: '#F5F7FF',
     elevated: '#FFFFFF',
     surface: '#E2E8F0',
   },
   accent: {
-    primary: '#00A854',
-    secondary: '#0284C7',
+    primary: '#1D63FF',
+    secondary: '#0099E5',
+    indigo: '#6C5CE7',
   },
   status: {
     warning: '#D97706',
-    danger: '#DC2626',
+    danger: '#FF4757',
   },
   text: {
-    primary: '#0F172A',
+    primary: '#1E293B',
     secondary: '#475569',
     muted: '#64748B',
   },
   border: {
-    subtle: 'rgba(15,23,42,0.08)',
+    subtle: 'rgba(30,41,59,0.10)',
   },
 };
 
