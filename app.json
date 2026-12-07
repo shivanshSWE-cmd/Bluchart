@@ -42,7 +42,6 @@
           "neverForLocation": false
         }
       ],
-      "react-native-quick-crypto",
       [
         "expo-location",
         {
