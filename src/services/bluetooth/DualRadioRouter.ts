@@ -20,7 +20,7 @@ import type {
 import type { Peer } from '@/types/peer.types';
 import { Logger } from '@/utils/logger';
 import { BROADCAST_ALL, generateUuidV4 } from '@/utils/packetCodec';
-import { checkRadioPermissions } from '@/utils/permissionsHelper';
+import { checkBluetoothPermissions } from '@/utils/permissionsHelper';
 import { rssiToDistance, rssiToProximityRing } from '@/utils/rssiToDistance';
 import { BleManagerService, type DiscoveredBlePeer } from './BleManagerService';
 import { ClassicRfcommService } from './ClassicRfcommService';
@@ -101,7 +101,7 @@ class DualRadioRouterImpl {
     this.initialized = true;
   }
 
-  async startRadioStack(sosActive = false): Promise<void> {
+  async startRadioStack(sosActive = false): Promise<boolean> {
     await this.initialize();
     const profile = await KeychainIdentityService.getIdentityProfile();
     if (profile) {
@@ -112,13 +112,14 @@ class DualRadioRouterImpl {
         meshEnabled: true,
       });
     }
-    const perms = await checkRadioPermissions();
-    if (perms.granted) {
-      await BleManagerService.startScanning();
+    const btGranted = await checkBluetoothPermissions();
+    if (btGranted) {
+      const scanningStarted = await BleManagerService.startScanning();
       await AndroidForegroundRadioService.start(this.knownPeers.size, sosActive);
-    } else {
-      Logger.warn('DualRadioRouter', 'Bluetooth/Location permissions pending; radio standby mode');
+      return scanningStarted;
     }
+    Logger.warn('DualRadioRouter', 'Bluetooth/Location permissions pending; radio standby mode');
+    return false;
   }
 
   async stopRadioStack(): Promise<void> {

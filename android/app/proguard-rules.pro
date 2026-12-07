@@ -1,14 +1,20 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /usr/local/Cellar/android-sdk/24.3.3/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
-
-# react-native-reanimated
--keep class com.swmansion.reanimated.** { *; }
+# ProGuard / R8 keep rules for Bluchart native modules & React Native bridge
+-keep class com.bluchart.app.** { *; }
+-keep class com.facebook.react.** { *; }
+-keep class com.facebook.jni.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
+-keep class com.swmansion.** { *; }
 
-# Add any project specific keep options here:
+# BLE (react-native-ble-plx & RxAndroidBle2)
+-keep class com.bleplx.** { *; }
+-keep class com.polidea.rxandroidble2.** { *; }
+-dontwarn com.polidea.rxandroidble2.**
+
+# Bluetooth Classic (react-native-bluetooth-classic)
+-keep class kjd.reactnative.bluetooth.** { *; }
+-dontwarn kjd.reactnative.bluetooth.**
+
+# Expo Modules & SQLite
+-keep class expo.modules.** { *; }
+-keep class expo.modules.sqlite.** { *; }
+-keepclassmembers class * extends expo.modules.kotlin.modules.Module { *; }

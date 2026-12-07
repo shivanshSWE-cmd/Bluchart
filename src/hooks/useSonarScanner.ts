@@ -1,11 +1,14 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import * as Haptics from 'expo-haptics';
 import { DualRadioRouter } from '@/services/bluetooth/DualRadioRouter';
 import { useChatStore } from '@/stores/useChatStore';
 import { useMeshStore } from '@/stores/useMeshStore';
 import { usePeerStore } from '@/stores/usePeerStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
-import { checkRadioPermissions } from '@/utils/permissionsHelper';
+import {
+  checkBluetoothPermissions,
+  requestBluetoothPermissions,
+} from '@/utils/permissionsHelper';
 
 export const useSonarScanner = () => {
   const isScanning = usePeerStore((s) => s.isScanning);
@@ -19,6 +22,7 @@ export const useSonarScanner = () => {
   const addSecurityEvent = useMeshStore((s) => s.addSecurityEvent);
   const isSosBroadcastActive = useMeshStore((s) => s.isSosBroadcastActive);
   const setPermissionsGranted = useSettingsStore((s) => s.setPermissionsGranted);
+  const [radioNotice, setRadioNotice] = useState<string | null>(null);
 
   useEffect(() => {
     DualRadioRouter.configureSink({
@@ -68,20 +72,42 @@ export const useSonarScanner = () => {
     addSecurityEvent,
   ]);
 
-  const startSonar = useCallback(async () => {
-    const perms = await checkRadioPermissions();
-    setPermissionsGranted(perms.granted);
-    await DualRadioRouter.startRadioStack(isSosBroadcastActive);
-    setScanning(true);
-  }, [isSosBroadcastActive, setPermissionsGranted, setScanning]);
+  const startSonar = useCallback(
+    async (promptIfNeeded = false) => {
+      try {
+        let btGranted = await checkBluetoothPermissions();
+        if (!btGranted && promptIfNeeded) {
+          const req = await requestBluetoothPermissions();
+          btGranted = req.bluetoothGranted;
+        }
+        setPermissionsGranted(btGranted);
+        if (!btGranted) {
+          setScanning(false);
+          setRadioNotice('Bluetooth & Location permissions required to scan nearby nodes.');
+          return;
+        }
+        const started = await DualRadioRouter.startRadioStack(isSosBroadcastActive);
+        setScanning(started);
+        setRadioNotice(started ? null : 'Turn on Bluetooth to discover nearby Bluchart peers.');
+      } catch (err) {
+        setScanning(false);
+        setRadioNotice(err instanceof Error ? err.message : 'Unable to start Bluetooth radio.');
+      }
+    },
+    [isSosBroadcastActive, setPermissionsGranted, setScanning]
+  );
 
   const stopSonar = useCallback(async () => {
-    await DualRadioRouter.stopRadioStack();
-    setScanning(false);
+    try {
+      await DualRadioRouter.stopRadioStack();
+    } finally {
+      setScanning(false);
+    }
   }, [setScanning]);
 
   return {
     isScanning,
+    radioNotice,
     startSonar,
     stopSonar,
   };

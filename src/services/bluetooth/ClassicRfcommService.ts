@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import type { MeshPacket } from '@/types/packet.types';
 import { Logger } from '@/utils/logger';
 import { decodeMeshPacket, encodeMeshPacket } from '@/utils/packetCodec';
+import { checkBluetoothPermissions } from '@/utils/permissionsHelper';
 import { Buffer } from 'buffer';
 
 interface ClassicDeviceHandle {
@@ -59,6 +60,10 @@ class ClassicRfcommServiceImpl {
   ): Promise<RfcommTransferStats> {
     const startMs = Date.now();
     let bytesTransferred = 0;
+    const permitted = await checkBluetoothPermissions();
+    if (!permitted) {
+      throw new Error('Bluetooth permissions required for RFCOMM file transfer');
+    }
     const api = getClassicApi();
 
     if (!api) {
@@ -102,6 +107,10 @@ class ClassicRfcommServiceImpl {
    * Accepts an incoming RFCOMM stream for files/voice notes and routes framed packets to handler.
    */
   async startAcceptLoop(onPacket: (packet: MeshPacket) => Promise<void>): Promise<void> {
+    const permitted = await checkBluetoothPermissions();
+    if (!permitted) {
+      return;
+    }
     const api = getClassicApi();
     if (!api || typeof api.accept !== 'function') {
       return;

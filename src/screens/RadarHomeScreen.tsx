@@ -22,12 +22,12 @@ export const RadarHomeScreen: React.FC = () => {
   const identity = useSettingsStore((s) => s.identity);
   const peersMap = usePeerStore((s) => s.peers);
   const chatsMap = useChatStore((s) => s.chats);
-  const { isScanning, startSonar, stopSonar } = useSonarScanner();
+  const { isScanning, radioNotice, startSonar, stopSonar } = useSonarScanner();
 
   useAutoReconnect();
 
   useEffect(() => {
-    void startSonar();
+    void startSonar(false);
   }, [startSonar]);
 
   const peers = useMemo(
@@ -72,7 +72,7 @@ export const RadarHomeScreen: React.FC = () => {
         </View>
 
         <Pressable
-          onPress={() => (isScanning ? void stopSonar() : void startSonar())}
+          onPress={() => (isScanning ? void stopSonar() : void startSonar(true))}
           style={[
             styles.radioPill,
             {
@@ -99,6 +99,21 @@ export const RadarHomeScreen: React.FC = () => {
           </Text>
         </Pressable>
       </View>
+
+      {/* Graceful Permission / Radio Notice Banner */}
+      {radioNotice && (
+        <Pressable
+          onPress={() => void startSonar(true)}
+          style={[
+            styles.noticeBanner,
+            { backgroundColor: colors.bg.elevated, borderColor: colors.status.warning },
+          ]}
+        >
+          <Text style={[typography.caption, { color: colors.status.warning }]}>
+            {radioNotice} Tap to enable.
+          </Text>
+        </Pressable>
+      )}
 
       {/* Top 45%: Animated Concentric Sonar Radar */}
       <View style={styles.radarContainer}>
@@ -154,6 +169,14 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  noticeBanner: {
+    marginHorizontal: 16,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
   },
   radarContainer: {
     flex: 0.45,

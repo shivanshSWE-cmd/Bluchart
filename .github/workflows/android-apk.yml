@@ -59,7 +59,7 @@ jobs:
 
       - name: Build Single Self-Contained Release APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew clean assembleRelease --no-daemon
 
       - name: Stage Bluchart.apk
         run: |

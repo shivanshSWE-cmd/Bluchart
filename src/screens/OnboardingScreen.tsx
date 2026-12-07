@@ -69,8 +69,10 @@ export const OnboardingScreen: React.FC = () => {
     setErrorMsg(null);
     try {
       const result = await requestAllRadioPermissions();
-      setPermissionsGranted(result.granted);
-      await DualRadioRouter.startRadioStack(false);
+      setPermissionsGranted(result.bluetoothGranted);
+      if (result.bluetoothGranted) {
+        await DualRadioRouter.startRadioStack(false);
+      }
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(
         () => undefined
       );

@@ -19,7 +19,7 @@ interface SqliteExecutor {
 }
 
 /**
- * In-memory relational store mirror used when native SQLite isn't mounted (e.g., Jest unit tests or Web preview).
+ * In-memory relational store mirror used when native SQLite isn't mounted (e.g., Jest unit tests or fallback).
  */
 export class InMemoryStorageAdapter {
   peers = new Map<string, PeerRow>();
@@ -60,7 +60,6 @@ class DatabaseServiceImpl {
         return;
       }
       try {
-        // Dynamically load expo-sqlite so Jest Node tests run without React Native native bridge
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const sqlite = require('expo-sqlite') as {
           openDatabaseAsync?: (name: string) => Promise<SqliteExecutor>;
@@ -90,11 +89,47 @@ class DatabaseServiceImpl {
     }
   }
 
+  private async safeRun(sql: string, params: (string | number | null)[] = []): Promise<void> {
+    if (!this.db) return;
+    try {
+      await this.db.runAsync(sql, params);
+    } catch (err) {
+      Logger.warn('DatabaseService', 'SQLite runAsync failed; keeping in-memory state', err);
+    }
+  }
+
+  private async safeGetAll<T>(
+    sql: string,
+    params: (string | number | null)[],
+    fallback: () => T[]
+  ): Promise<T[]> {
+    if (!this.db) return fallback();
+    try {
+      return await this.db.getAllAsync<T>(sql, params);
+    } catch (err) {
+      Logger.warn('DatabaseService', 'SQLite getAllAsync failed; using in-memory fallback', err);
+      return fallback();
+    }
+  }
+
+  private async safeGetFirst<T>(
+    sql: string,
+    params: (string | number | null)[],
+    fallback: () => T | null
+  ): Promise<T | null> {
+    if (!this.db) return fallback();
+    try {
+      return await this.db.getFirstAsync<T>(sql, params);
+    } catch (err) {
+      Logger.warn('DatabaseService', 'SQLite getFirstAsync failed; using in-memory fallback', err);
+      return fallback();
+    }
+  }
+
   async upsertPeer(peer: PeerRow): Promise<void> {
     await this.ensureInit();
     this.memory.peers.set(peer.node_id, { ...peer });
-    if (!this.db) return;
-    await this.db.runAsync(
+    await this.safeRun(
       `INSERT INTO peers (node_id, public_key, display_name, avatar_id, status_text, last_rssi, hop_count, is_verified, last_seen)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(node_id) DO UPDATE SET
@@ -126,8 +161,7 @@ class DatabaseServiceImpl {
     if (existing) {
       existing.is_verified = verified ? 1 : 0;
     }
-    if (!this.db) return;
-    await this.db.runAsync(`UPDATE peers SET is_verified = ? WHERE node_id = ?;`, [
+    await this.safeRun(`UPDATE peers SET is_verified = ? WHERE node_id = ?;`, [
       verified ? 1 : 0,
       nodeId,
     ]);
@@ -135,17 +169,15 @@ class DatabaseServiceImpl {
 
   async getAllPeers(): Promise<PeerRow[]> {
     await this.ensureInit();
-    if (!this.db) {
-      return Array.from(this.memory.peers.values()).sort((a, b) => b.last_seen - a.last_seen);
-    }
-    return this.db.getAllAsync<PeerRow>(`SELECT * FROM peers ORDER BY last_seen DESC;`);
+    return this.safeGetAll<PeerRow>(`SELECT * FROM peers ORDER BY last_seen DESC;`, [], () =>
+      Array.from(this.memory.peers.values()).sort((a, b) => b.last_seen - a.last_seen)
+    );
   }
 
   async upsertChat(chat: ChatRow): Promise<void> {
     await this.ensureInit();
     this.memory.chats.set(chat.chat_id, { ...chat });
-    if (!this.db) return;
-    await this.db.runAsync(
+    await this.safeRun(
       `INSERT INTO chats (chat_id, peer_node_id, is_group, title, unread_count, updated_at)
        VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(chat_id) DO UPDATE SET
@@ -166,25 +198,22 @@ class DatabaseServiceImpl {
 
   async getAllChats(): Promise<ChatRow[]> {
     await this.ensureInit();
-    if (!this.db) {
-      return Array.from(this.memory.chats.values()).sort((a, b) => b.updated_at - a.updated_at);
-    }
-    return this.db.getAllAsync<ChatRow>(`SELECT * FROM chats ORDER BY updated_at DESC;`);
+    return this.safeGetAll<ChatRow>(`SELECT * FROM chats ORDER BY updated_at DESC;`, [], () =>
+      Array.from(this.memory.chats.values()).sort((a, b) => b.updated_at - a.updated_at)
+    );
   }
 
   async resetUnreadCount(chatId: string): Promise<void> {
     await this.ensureInit();
     const c = this.memory.chats.get(chatId);
     if (c) c.unread_count = 0;
-    if (!this.db) return;
-    await this.db.runAsync(`UPDATE chats SET unread_count = 0 WHERE chat_id = ?;`, [chatId]);
+    await this.safeRun(`UPDATE chats SET unread_count = 0 WHERE chat_id = ?;`, [chatId]);
   }
 
   async insertMessage(msg: MessageRow): Promise<void> {
     await this.ensureInit();
     this.memory.messages.set(msg.message_id, { ...msg });
-    if (!this.db) return;
-    await this.db.runAsync(
+    await this.safeRun(
       `INSERT OR REPLACE INTO messages (message_id, chat_id, sender_id, content_type, body, media_uri, media_size, hop_count, status, timestamp)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
       [
@@ -208,8 +237,7 @@ class DatabaseServiceImpl {
     if (existing) {
       existing.status = status;
     }
-    if (!this.db) return;
-    await this.db.runAsync(`UPDATE messages SET status = ? WHERE message_id = ?;`, [
+    await this.safeRun(`UPDATE messages SET status = ? WHERE message_id = ?;`, [
       status,
       messageId,
     ]);
@@ -217,34 +245,32 @@ class DatabaseServiceImpl {
 
   async getMessagesForChat(chatId: string): Promise<MessageRow[]> {
     await this.ensureInit();
-    if (!this.db) {
-      return Array.from(this.memory.messages.values())
-        .filter((m) => m.chat_id === chatId)
-        .sort((a, b) => a.timestamp - b.timestamp);
-    }
-    return this.db.getAllAsync<MessageRow>(
+    return this.safeGetAll<MessageRow>(
       `SELECT * FROM messages WHERE chat_id = ? ORDER BY timestamp ASC;`,
-      [chatId]
+      [chatId],
+      () =>
+        Array.from(this.memory.messages.values())
+          .filter((m) => m.chat_id === chatId)
+          .sort((a, b) => a.timestamp - b.timestamp)
     );
   }
 
   async getQueuedMessages(): Promise<MessageRow[]> {
     await this.ensureInit();
-    if (!this.db) {
-      return Array.from(this.memory.messages.values())
-        .filter((m) => m.status === 'Queued')
-        .sort((a, b) => a.timestamp - b.timestamp);
-    }
-    return this.db.getAllAsync<MessageRow>(
-      `SELECT * FROM messages WHERE status = 'Queued' ORDER BY timestamp ASC;`
+    return this.safeGetAll<MessageRow>(
+      `SELECT * FROM messages WHERE status = 'Queued' ORDER BY timestamp ASC;`,
+      [],
+      () =>
+        Array.from(this.memory.messages.values())
+          .filter((m) => m.status === 'Queued')
+          .sort((a, b) => a.timestamp - b.timestamp)
     );
   }
 
   async upsertFileTransfer(row: FileTransferRow): Promise<void> {
     await this.ensureInit();
     this.memory.fileTransfers.set(row.transfer_id, { ...row });
-    if (!this.db) return;
-    await this.db.runAsync(
+    await this.safeRun(
       `INSERT INTO file_transfers (transfer_id, message_id, file_name, mime_type, total_size, chunk_size, total_chunks, received_mask, crc32, state)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(transfer_id) DO UPDATE SET
@@ -267,12 +293,10 @@ class DatabaseServiceImpl {
 
   async getFileTransfer(transferId: string): Promise<FileTransferRow | null> {
     await this.ensureInit();
-    if (!this.db) {
-      return this.memory.fileTransfers.get(transferId) ?? null;
-    }
-    return this.db.getFirstAsync<FileTransferRow>(
+    return this.safeGetFirst<FileTransferRow>(
       `SELECT * FROM file_transfers WHERE transfer_id = ?;`,
-      [transferId]
+      [transferId],
+      () => this.memory.fileTransfers.get(transferId) ?? null
     );
   }
 
@@ -287,8 +311,7 @@ class DatabaseServiceImpl {
       existing.received_mask = receivedMask;
       existing.state = state;
     }
-    if (!this.db) return;
-    await this.db.runAsync(
+    await this.safeRun(
       `UPDATE file_transfers SET received_mask = ?, state = ? WHERE transfer_id = ?;`,
       [receivedMask, state, transferId]
     );
@@ -296,12 +319,10 @@ class DatabaseServiceImpl {
 
   async hasSeenPacket(packetId: string): Promise<boolean> {
     await this.ensureInit();
-    if (!this.db) {
-      return this.memory.seenPackets.has(packetId);
-    }
-    const row = await this.db.getFirstAsync<{ packet_id: string }>(
+    const row = await this.safeGetFirst<{ packet_id: string }>(
       `SELECT packet_id FROM seen_packets WHERE packet_id = ? LIMIT 1;`,
-      [packetId]
+      [packetId],
+      () => (this.memory.seenPackets.has(packetId) ? { packet_id: packetId } : null)
     );
     return row !== null;
   }
@@ -309,8 +330,7 @@ class DatabaseServiceImpl {
   async markPacketSeen(row: SeenPacketRow): Promise<void> {
     await this.ensureInit();
     this.memory.seenPackets.set(row.packet_id, { ...row });
-    if (!this.db) return;
-    await this.db.runAsync(
+    await this.safeRun(
       `INSERT OR IGNORE INTO seen_packets (packet_id, packet_type, received_at) VALUES (?, ?, ?);`,
       [row.packet_id, row.packet_type, row.received_at]
     );
@@ -319,8 +339,7 @@ class DatabaseServiceImpl {
   async enqueueRelayPacket(row: MeshRelayQueueRow): Promise<void> {
     await this.ensureInit();
     this.memory.meshRelayQueue.set(row.packet_id, { ...row });
-    if (!this.db) return;
-    await this.db.runAsync(
+    await this.safeRun(
       `INSERT OR REPLACE INTO mesh_relay_queue (packet_id, raw_packet, ttl, expires_at) VALUES (?, ?, ?, ?);`,
       [row.packet_id, row.raw_packet, row.ttl, row.expires_at]
     );
@@ -328,20 +347,17 @@ class DatabaseServiceImpl {
 
   async getActiveRelayPackets(now = Date.now()): Promise<MeshRelayQueueRow[]> {
     await this.ensureInit();
-    if (!this.db) {
-      return Array.from(this.memory.meshRelayQueue.values()).filter((p) => p.expires_at > now);
-    }
-    return this.db.getAllAsync<MeshRelayQueueRow>(
+    return this.safeGetAll<MeshRelayQueueRow>(
       `SELECT * FROM mesh_relay_queue WHERE expires_at > ? ORDER BY expires_at ASC;`,
-      [now]
+      [now],
+      () => Array.from(this.memory.meshRelayQueue.values()).filter((p) => p.expires_at > now)
     );
   }
 
   async removeRelayPacket(packetId: string): Promise<void> {
     await this.ensureInit();
     this.memory.meshRelayQueue.delete(packetId);
-    if (!this.db) return;
-    await this.db.runAsync(`DELETE FROM mesh_relay_queue WHERE packet_id = ?;`, [packetId]);
+    await this.safeRun(`DELETE FROM mesh_relay_queue WHERE packet_id = ?;`, [packetId]);
   }
 
   async purgeExpiredPackets(now = Date.now()): Promise<number> {
@@ -359,10 +375,8 @@ class DatabaseServiceImpl {
         this.memory.seenPackets.delete(id);
       }
     }
-    if (this.db) {
-      await this.db.runAsync(`DELETE FROM mesh_relay_queue WHERE expires_at <= ?;`, [now]);
-      await this.db.runAsync(`DELETE FROM seen_packets WHERE received_at <= ?;`, [cutoff]);
-    }
+    await this.safeRun(`DELETE FROM mesh_relay_queue WHERE expires_at <= ?;`, [now]);
+    await this.safeRun(`DELETE FROM seen_packets WHERE received_at <= ?;`, [cutoff]);
     return purged;
   }
 
@@ -370,14 +384,18 @@ class DatabaseServiceImpl {
     await this.ensureInit();
     this.memory.clear();
     if (!this.db) return;
-    await this.db.execAsync(`
-      DELETE FROM peers;
-      DELETE FROM chats;
-      DELETE FROM messages;
-      DELETE FROM file_transfers;
-      DELETE FROM seen_packets;
-      DELETE FROM mesh_relay_queue;
-    `);
+    try {
+      await this.db.execAsync(`
+        DELETE FROM peers;
+        DELETE FROM chats;
+        DELETE FROM messages;
+        DELETE FROM file_transfers;
+        DELETE FROM seen_packets;
+        DELETE FROM mesh_relay_queue;
+      `);
+    } catch (err) {
+      Logger.warn('DatabaseService', 'SQLite wipeDatabase failed', err);
+    }
   }
 }
 
