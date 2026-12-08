@@ -38,8 +38,15 @@ jobs:
       - name: Run Android Lint Check
         run: gradle lintDebug --no-daemon --stacktrace
 
+      - name: Generate Release Signing Keystore
+        run: |
+          keytool -genkeypair -v -keystore bluchat-release.jks -alias bluchat \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass bluchat123 -keypass bluchat123 \
+            -dname "CN=Bluchat, OU=Mobile, O=Bluchat, L=Local, S=NA, C=US"
+
       - name: Build Signed Release APK
-        run: gradle clean assembleRelease --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Verify APK Signature & Output
         run: |
