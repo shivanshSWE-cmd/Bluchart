@@ -79,6 +79,10 @@
     public <init>();
 }
 
+-dontwarn expo.modules.av.**
+-dontwarn expo.modules.core.interfaces.services.KeepAwakeManager
+-dontwarn expo.modules.kotlin.types.AnyTypeProvider
+-dontwarn expo.modules.kotlin.types.LazyKType
 -dontwarn javax.annotation.**
 -dontwarn com.google.errorprone.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**
