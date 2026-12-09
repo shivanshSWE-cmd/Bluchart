@@ -1,4 +1,4 @@
-name: Build & Verify Bluchat Android APK
+name: Build Bluchart Android APK
 
 on:
   push:
@@ -9,13 +9,19 @@ permissions:
   contents: write
 
 jobs:
-  verify-and-build-apk:
+  build-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -27,59 +33,57 @@ jobs:
         run: |
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
-      - name: Setup Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Run TypeScript check
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
         with:
-          gradle-version: '8.9'
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
 
-      - name: Run Unit Tests
-        run: gradle testDebugUnitTest --no-daemon --stacktrace
-
-      - name: Run Android Lint Check
-        run: gradle lintDebug --no-daemon --stacktrace
-
-      - name: Generate Release Signing Keystore
+      - name: Prepare gradlew executable
         run: |
-          keytool -genkeypair -v -keystore bluchat-release.jks -alias bluchat \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass bluchat123 -keypass bluchat123 \
-            -dname "CN=Bluchat, OU=Mobile, O=Bluchat, L=Local, S=NA, C=US"
+          sed -i 's/\r$//' android/gradlew
+          chmod +x android/gradlew
 
-      - name: Build Signed Release APK
-        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Build Single Self-Contained Release APK
+        working-directory: android
+        run: ./gradlew clean assembleRelease --no-daemon
 
-      - name: Verify APK Signature & Output
+      - name: Stage & Verify Bluchart.apk (Hermes Bundle + Signature)
         run: |
-          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
           test -f "$APK_PATH"
-          ls -lh "$APK_PATH"
+          unzip -l "$APK_PATH" | grep "assets/index.android.bundle"
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose "$APK_PATH"
           mkdir -p dist-apk
-          cp "$APK_PATH" dist-apk/Bluchat.apk
+          cp "$APK_PATH" dist-apk/Bluchart.apk
 
-      - name: Upload Unit Test & Lint Reports
-        if: always()
+      - name: Upload Bluchart APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bluchat-check-reports
-          path: |
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/reports/lint-results-debug.html
+          name: Bluchart-apk
+          path: dist-apk/Bluchart.apk
 
-      - name: Upload Bluchat APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Bluchat-apk
-          path: dist-apk/Bluchat.apk
-
-      - name: Publish Bluchat v2.0.0 APK Release
+      - name: Publish Single APK to GitHub Release v1.0.1
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v2.0.0 --repo "${{ github.repository }}" --yes || true
-          gh release create v2.0.0 dist-apk/Bluchat.apk \
+          gh release delete v1.0.1 --repo "${{ github.repository }}" --yes || true
+          gh release create v1.0.1 dist-apk/Bluchart.apk \
             --repo "${{ github.repository }}" \
             --latest \
-            --title "Bluchat v2.0.0 (Offline BLE Mesh APK)" \
-            --notes "Bluchat — Native Android Kotlin + Jetpack Compose 100% offline BLE Central+Peripheral mesh messenger. Includes X25519+Ed25519+AES-256-GCM E2EE, MTU chunking + CRC32, Bloom filter + TTL store-and-forward relaying, SQLCipher storage, WebP images, 16kbps AAC voice notes, QR groups, and 30-hour zero-overwrite ephemeral auto-wipe. Verified via unit tests, Android Lint, and apksigner."
+            --title "Bluchart v1.0.1 (Android 17 / One UI 9.0 Fix)" \
+            --notes "Bluchart Offline P2P Bluetooth Mesh Messenger (Expo Bare Workflow, Android 8.0–17 / One UI 9.0). Fixed startup crash with strict PermissionsAndroid.requestMultiple gating, R8 ProGuard keep rules for BLE Plx / RxAndroidBle2 / Expo SQLite / AndroidX Room & WorkManager, and bundled Hermes JS."
