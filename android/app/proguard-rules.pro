@@ -1,3 +1,7 @@
+# Preserve annotations, generics, and Kotlin Metadata required by Expo Modules DSL, TurboModules, and R8 reflection
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,AnnotationDefault
+-keep class kotlin.Metadata { *; }
+
 # ProGuard / R8 keep rules for Bluchart native modules, Hermes, and React Native bridge
 -keep class com.bluchart.app.** { *; }
 -keep class com.facebook.react.** { *; }
@@ -5,6 +9,8 @@
 -keep class com.facebook.hermes.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
 -keep class com.swmansion.** { *; }
+-keep class com.th3rdwave.safeareacontext.** { *; }
+-keep class com.horcrux.svg.** { *; }
 
 # Preserve reflection-loaded classes and no-arg constructors for react-native-ble-plx & RxAndroidBle2
 -keep class com.bleplx.** { *; }

@@ -61,10 +61,11 @@ jobs:
         working-directory: android
         run: ./gradlew clean assembleRelease --no-daemon
 
-      - name: Stage & Verify Bluchart.apk (Hermes Bundle + Signature)
+      - name: Stage & Verify Bluchart.apk (Hermes Bundle + Packaging + Signature)
         run: |
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
           test -f "$APK_PATH"
+          ls -lh "$APK_PATH"
           unzip -l "$APK_PATH" | grep "assets/index.android.bundle"
           APKSIGNER=$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
           "$APKSIGNER" verify --verbose "$APK_PATH"
@@ -77,13 +78,13 @@ jobs:
           name: Bluchart-apk
           path: dist-apk/Bluchart.apk
 
-      - name: Publish Single APK to GitHub Release v1.0.1
+      - name: Publish Single APK to GitHub Release v1.0.2
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete v1.0.1 --repo "${{ github.repository }}" --yes || true
-          gh release create v1.0.1 dist-apk/Bluchart.apk \
+          gh release delete v1.0.2 --repo "${{ github.repository }}" --yes || true
+          gh release create v1.0.2 dist-apk/Bluchart.apk \
             --repo "${{ github.repository }}" \
             --latest \
-            --title "Bluchart v1.0.1 (Android 17 / One UI 9.0 Fix)" \
-            --notes "Bluchart Offline P2P Bluetooth Mesh Messenger (Expo Bare Workflow, Android 8.0–17 / One UI 9.0). Fixed startup crash with strict PermissionsAndroid.requestMultiple gating, R8 ProGuard keep rules for BLE Plx / RxAndroidBle2 / Expo SQLite / AndroidX Room & WorkManager, and bundled Hermes JS."
+            --title "Bluchart v1.0.2 (APK Packaging + Android 17 / One UI 9.0 Fix)" \
+            --notes "Bluchart Offline P2P Bluetooth Mesh Messenger (Expo Bare Workflow, Android 8.0–17 / One UI 9.0). Corrected APK packaging values (useLegacyPackaging=true / extractNativeLibs, jniLibs pickFirsts, v1/v2/v3 APK signing, Kotlin Metadata/Annotation keepattributes under R8), strict PermissionsAndroid.requestMultiple gating, and embedded Hermes JS bundle."
